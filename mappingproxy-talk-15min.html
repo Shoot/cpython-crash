@@ -293,12 +293,22 @@ print(type(vars(list)))           # &lt;class 'mappingproxy'&gt;</code></pre></d
         </div>
         <figure class="code xs">
           <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">>>> vars(list)["prepend"] = f
+          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">>>> class Dog: ...
+
+>>> vars(Dog)["speak"] = "woof"
 TypeError: 'mappingproxy' object does
   not support item assignment
 
->>> list.prepend = f
-TypeError: cannot set 'prepend'
+>>> Dog.speak = "woof"
+>>> Dog().speak
+'woof'
+
+>>> vars(list)["speak"] = "woof"
+TypeError: 'mappingproxy' object does
+  not support item assignment
+
+>>> list.speak = "woof"
+TypeError: cannot set 'speak'
   attribute of immutable type 'list'</code></pre></div>
         </figure>
       </div>
