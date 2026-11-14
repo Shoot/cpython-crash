@@ -207,6 +207,29 @@ figure.fig figcaption{margin-top:12px; font-size:15px; color:var(--fg-faint); li
   .slide:last-child{break-after:auto; page-break-after:auto}
   .hud,.hint,.progress{display:none !important}
 }
+
+/* Spoken explanations stay in the speaker script. Slides carry the evidence. */
+.focus{flex:1;display:flex;flex-direction:column;justify-content:center;gap:24px;min-height:0}
+.focus figure.code{flex-shrink:0}
+.focus .code-body .ln,.focus .code-body pre.src code{line-height:1.45}
+.focus .stdout{margin:0;font-size:23px;padding:18px 22px}
+.focus .cols{width:100%}
+.route{margin:0;padding-left:1.25em;font-size:43px;line-height:1.9}
+.route li::marker{color:var(--accent)}
+.feature-quote{font-size:34px;line-height:1.45;max-width:30ch}
+.quote .who{font-size:18px;margin-top:18px}
+.brief-note{font-size:23px;line-height:1.4;color:var(--fg-dim);margin:16px 0 0}
+.comparison{gap:50px;align-items:start}
+.comparison h2{font-size:31px;line-height:1.2;font-weight:600;margin:0 0 24px;color:var(--accent)}
+.comparison p{font-size:27px;line-height:1.5;margin:0 0 16px}
+.comparison .brief-note{font-size:22px;color:var(--fg-dim)}
+.tradeoffs{gap:36px}
+.tradeoffs p{font-size:23px}
+.mono{font-family:var(--mono)}
+.debate{gap:50px;max-width:970px}
+.debate .quote{font-size:30px;line-height:1.4}
+.takeaways{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:34px;font-size:39px;line-height:1.3}
+
 </style>
 
 <div class="deck" id="deck">
@@ -215,213 +238,130 @@ figure.fig figcaption{margin-top:12px; font-size:15px; color:var(--fg-faint); li
 
     <!-- 1 · COVER -->
     <section class="slide cover">
-      <div class="deck-kicker">CPython internals · a bug story</div>
-      <h1>Breaking Python with <span class="mono">==</span></h1>
-      <div class="sub">How a comparison operator hands you a built-in type's private
-        dictionary — and lets you crash the interpreter with no C at all.</div>
-      <div class="rule"></div>
-      <div class="by">A walk through CPython issue&nbsp;gh-152405 · <span class="k">types.MappingProxyType</span> · 2026</div>
-    </section>
+  <h1>Breaking Python with <span class="mono">==</span></h1>
+  <div class="by" style="margin-top:40px">CPython gh-152405</div>
+</section>
 
     <!-- 2 · OUTLINE -->
-    <section class="slide">
-      <h1 class="title">Where we're going</h1>
-      <ul class="b">
-        <li><b>Groundwork</b> — objects, namespaces, why a type's <span class="k">__dict__</span> is locked, and what a <em>mappingproxy</em> actually is</li>
-        <li><b>The bug</b> — eleven lines that pull the real dictionary back out, rewrite the <span class="k">list</span> type, and segfault Python</li>
-        <li><b>The fixes</b> — how to compare without leaking, and the performance / compatibility price — including why seasoned maintainers still disagree it's a bug</li>
-      </ul>
-      <div class="callout">Everything here runs on a stock <span class="k">Python 3.14</span>. The outputs on these slides are real.</div>
-    </section>
+    <section class="slide "><h1 class="title">Where we're going</h1><div class="focus"><ol class="route"><li>Groundwork</li><li>The bug</li><li>The fixes</li></ol></div></section>
 
     <!-- 3 · SECTION 0 -->
     <section class="slide section">
       <div class="kicker">Part 0</div>
       <h2><span class="num">0 ·</span> Groundwork</h2>
-      <p>A few quick reminders about objects and namespaces.</p>
     </section>
 
     <!-- 4 · namespaces are dicts -->
-    <section class="slide">
-      <h1 class="title">A namespace is just a dictionary</h1>
-      <ul class="b">
-        <li>An object's attributes live in its <span class="k">__dict__</span>. <span class="k">vars(obj)</span> is that dict.</li>
-        <li>For a normal <em>instance</em>, it's an ordinary, writable <span class="k">dict</span>.</li>
-      </ul>
-      <figure class="code sm">
-        <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-        <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Dog:
+    <section class="slide "><h1 class="title">A namespace is just a dictionary</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Dog:
     pass
 
 d = Dog()
-d.tricks = ["roll"]
-print(vars(d))                  # {'tricks': ['roll']}
-print(type(vars(d)))            # &lt;class 'dict'&gt;
+d.tricks = [&quot;roll&quot;]
+print(vars(d))               # {&#x27;tricks&#x27;: [&#x27;roll&#x27;]}
+print(type(vars(d)))         # &lt;class &#x27;dict&#x27;&gt;
 
-vars(d)["speak"] = "woof"       # write straight into the namespace
-print(d.speak)                  # woof</code></pre></div>
-      </figure>
-    </section>
+vars(d)[&quot;speak&quot;] = &quot;woof&quot;
+print(d.speak)               # woof</code></pre></div>
+    </figure></div></section>
 
     <!-- 5 · classes are objects -->
-    <section class="slide">
-      <h1 class="title">Classes are objects too</h1>
-      <ul class="b">
-        <li>A class is an instance of <span class="k">type</span>. <span class="k">list</span>, <span class="k">dict</span>, <span class="k">int</span> — all instances of <span class="k">type</span>.</li>
-        <li>So a class <em>also</em> has a namespace: its methods live in its <span class="k">__dict__</span>.</li>
-        <li>But look closely at what kind of object that namespace is:</li>
-      </ul>
-      <figure class="code sm">
-        <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-        <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">print(isinstance(list, type))     # True   -- list is an instance of `type`
-print(type(vars(Dog)))            # &lt;class 'mappingproxy'&gt;   (!)  not a dict
-print(type(vars(list)))           # &lt;class 'mappingproxy'&gt;</code></pre></div>
-      </figure>
-      <div class="callout">An instance namespace is a <span class="k">dict</span>. A <b>class</b> namespace is a <span class="k">mappingproxy</span>.</div>
-    </section>
+    <section class="slide "><h1 class="title">Classes are objects too</h1><div class="focus"><figure class="code" style="--code-size:23px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">print(isinstance(list, type))    # True
+
+print(type(vars(d)))             # &lt;class &#x27;dict&#x27;&gt;
+print(type(vars(Dog)))           # &lt;class &#x27;mappingproxy&#x27;&gt;
+print(type(vars(list)))          # &lt;class &#x27;mappingproxy&#x27;&gt;</code></pre></div>
+    </figure></div></section>
 
     <!-- 6 · why locked -->
-    <section class="slide">
-      <h1 class="title">Why a type's namespace is locked</h1>
-      <div class="split wide-left">
-        <div>
-          <ul class="b">
-            <li>You can't write to it directly…</li>
-            <li>…and for built-in types the front door is bolted too.</li>
-            <li class="dim">When a class attribute changes, CPython must <b>discard cached lookup results</b>. <span class="k">type.__setattr__</span> handles this bookkeeping. Direct dictionary writes skip it.</li>
-          </ul>
-        </div>
-        <figure class="code xs">
-          <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">>>> class Dog: ...
+    <section class="slide "><h1 class="title">Why a type's namespace is locked</h1><div class="focus"><div class="cols"><figure class="code" style="--code-size:20px">
+      <div class="head"><span class="dot"></span><span class="lang">User-defined class</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; vars(Dog)[&quot;speak&quot;] = &quot;woof&quot;
+TypeError: &#x27;mappingproxy&#x27; object
+does not support item assignment
 
->>> vars(Dog)["speak"] = "woof"
-TypeError: 'mappingproxy' object does
-  not support item assignment
+&gt;&gt;&gt; Dog.speak = &quot;woof&quot;
+&gt;&gt;&gt; Dog().speak
+&#x27;woof&#x27;</code></pre></div>
+    </figure><figure class="code" style="--code-size:20px">
+      <div class="head"><span class="dot"></span><span class="lang">Built-in type</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; vars(list)[&quot;speak&quot;] = &quot;woof&quot;
+TypeError: &#x27;mappingproxy&#x27; object
+does not support item assignment
 
->>> Dog.speak = "woof"
->>> Dog().speak
-'woof'
-
->>> vars(list)["speak"] = "woof"
-TypeError: 'mappingproxy' object does
-  not support item assignment
-
->>> list.speak = "woof"
-TypeError: cannot set 'speak'
-  attribute of immutable type 'list'</code></pre></div>
-        </figure>
-      </div>
-      <div class="callout">The lock isn't about secrecy — it's about not corrupting the type system by accident.</div>
-    </section>
+&gt;&gt;&gt; list.speak = &quot;woof&quot;
+TypeError: cannot set &#x27;speak&#x27;
+attribute of immutable type &#x27;list&#x27;</code></pre></div>
+    </figure></div></div></section>
 
     <!-- 7 · MappingProxyType -->
-    <section class="slide">
-      <h1 class="title">Meet <span class="k">types.MappingProxyType</span></h1>
-      <ul class="b">
-        <li>A <b>read-only window</b> onto a mapping. It forwards reads and refuses writes.</li>
-        <li>Crucially: it <b>wraps</b>, it doesn't <b>copy</b> — it holds a pointer to the original dict.</li>
-      </ul>
-      <figure class="code sm">
-        <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-        <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from types import MappingProxyType
+    <section class="slide "><h1 class="title">Meet <span class="k">types.MappingProxyType</span></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from types import MappingProxyType
 
-real = {"level": 1}
-view = MappingProxyType(real)     # a live window onto `real`
-view["level"] = 99                # TypeError: ... item assignment
+real = {&quot;level&quot;: 1}
+view = MappingProxyType(real)
 
-real["level"] = 99                # change the original...
-print(view["level"])              # 99   -- the window sees it: it's not a copy</code></pre></div>
-      </figure>
-      <div class="callout">This is what <span class="k">vars(cls)</span> and <span class="k">cls.__dict__</span> give you. Hold on to "wraps, not copies."</div>
-    </section>
+view[&quot;level&quot;] = 99        # TypeError: ... item assignment
+
+real[&quot;level&quot;] = 99
+print(view[&quot;level&quot;])      # 99</code></pre></div>
+    </figure></div></section>
 
     <!-- 8 · == runs your code -->
-    <section class="slide">
-      <h1 class="title">Reminder: <span class="k">==</span> runs <em>your</em> code</h1>
-      <div class="split wide-left">
-        <div>
-          <ul class="b">
-            <li><span class="k">a == b</span> calls <span class="k">a.__eq__(b)</span>.</li>
-            <li>If that returns <span class="k">NotImplemented</span>, Python tries the <b>reflected</b> call <span class="k">b.__eq__(a)</span>.</li>
-            <li class="dim">So the <em>right-hand</em> operand can be handed the <em>left-hand</em> operand as an argument — and can do anything it likes with it.</li>
-          </ul>
-        </div>
-        <figure class="code xs">
-          <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Spy:
+    <section class="slide "><h1 class="title">Reminder: <span class="k">==</span> runs <em>your</em> code</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Spy:
     def __eq__(self, other):
-        print("I was handed:", other)
+        print(&quot;I was handed:&quot;, other)
         return NotImplemented
 
 42 == Spy()
-# int.__eq__(42, spy) -> NotImplemented
-# then: Spy.__eq__(spy, 42)
-# I was handed: 42</code></pre></div>
-        </figure>
-      </div>
-      <div class="callout">Keep this in your pocket: a comparison can quietly pass an object to arbitrary code.</div>
-    </section>
+# int.__eq__(42, spy) returns NotImplemented
+# Python tries Spy.__eq__(spy, 42)</code></pre></div>
+    </figure><div class="stdout"><span class="tag">stdout</span><span class="ok">I was handed: 42</span></div></div></section>
 
     <!-- 9 · SECTION 1 -->
     <section class="slide section">
       <div class="kicker">Part 1</div>
       <h2><span class="num">1 ·</span> The&nbsp;bug</h2>
-      <p>gh-152405, reported by <span class="k">qexat</span> in June 2026. "vars's mapping proxy can expose internal dictionary even for built-in types."</p>
+      <p>gh-152405</p>
     </section>
 
     <!-- 10 · the attack -->
-    <section class="slide">
-      <h1 class="title">Eleven lines that rewrite <span class="k">list</span></h1>
-      <div class="split">
-        <figure class="code sm">
-          <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Evil:
+    <section class="slide "><h1 class="title">Eleven lines that rewrite <span class="k">list</span></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Evil:
     def __eq__(self, other):
-        return other      # hand it back
+        return other
 
-# vars(list) is read-only...
-# supposedly.
 leaked = vars(list) == Evil()
 
-leaked["prepend"] = (
-    lambda self, v: self.insert(0, v))
+leaked[&quot;prepend&quot;] = lambda self, v: self.insert(0, v)
 
 x = [3, 5, 2]
 x.prepend(7)
 print(x)</code></pre></div>
-        </figure>
-        <div>
-          <ul class="b">
-            <li><span class="k">Evil.__eq__</span> returns its argument — nothing more.</li>
-            <li>Comparing the proxy to it yields a real <span class="k">dict</span> we can write to.</li>
-            <li>We add a <span class="k">prepend</span> method to the built-in <span class="k">list</span> type.</li>
-          </ul>
-          <div class="stdout"><span class="tag">stdout</span><span class="ok">[7, 3, 5, 2]</span>   ← a method list never had</div>
-        </div>
-      </div>
-    </section>
+    </figure><div class="stdout"><span class="tag">stdout</span><span class="ok">[7, 3, 5, 2]</span></div></div></section>
 
     <!-- 11 · what happened -->
-    <section class="slide">
-      <h1 class="title">Wait — what just came back?</h1>
-      <figure class="code sm">
-        <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-        <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">print(type(vars(list)))              # &lt;class 'mappingproxy'&gt;   read-only
-print(type(vars(list) == Evil()))    # &lt;class 'dict'&gt;           the real one</code></pre></div>
-      </figure>
-      <ul class="b">
-        <li>The read-only window handed back the <b>original, mutable dictionary</b> it was wrapping.</li>
-        <li>No subclassing, no <span class="k">ctypes</span>, no C extension. Just a comparison.</li>
-      </ul>
-      <div class="callout bad">A <span class="k">mappingproxy</span> blocks direct writes. It does not guarantee that its underlying mapping stays inaccessible.</div>
-    </section>
+    <section class="slide "><h1 class="title">Wait — what just came back?</h1><div class="focus"><figure class="code" style="--code-size:30px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; type(vars(list))
+&lt;class &#x27;mappingproxy&#x27;&gt;
+
+&gt;&gt;&gt; type(vars(list) == Evil())
+&lt;class &#x27;dict&#x27;&gt;</code></pre></div>
+    </figure></div></section>
 
     <!-- 12 · call sequence diagram -->
     <section class="slide">
       <h1 class="title">The call sequence of <span class="k">vars(list) == Evil()</span></h1>
       <figure class="fig" style="flex:1; display:flex; flex-direction:column; justify-content:center">
-        <svg viewBox="0 0 1130 462" role="img" aria-label="Step by step, the comparison forwards the live dict to the wrapped dict, which returns NotImplemented, so Python calls Evil's reflected __eq__ with the real dict, which Evil returns to the caller.">
+        <svg viewBox="40 0 640 462" style="width:auto; height:480px; max-width:100%" role="img" aria-label="Step by step, the comparison forwards the live dict to the wrapped dict, which returns NotImplemented, so Python calls Evil's reflected __eq__ with the real dict, which Evil returns to the caller.">
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
@@ -433,35 +373,27 @@ print(type(vars(list) == Evil()))    # &lt;class 'dict'&gt;           the real o
           <g font-family="JetBrains Mono, monospace">
             <!-- row 1 -->
             <rect x="60" y="8" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
-            <text x="360" y="36" text-anchor="middle" font-size="17" fill="#eceef2">vars(list) == Evil()</text>
-            <text x="690" y="35" font-size="15" fill="#9ea1ab">you write this</text>
+            <text x="360" y="36" text-anchor="middle" font-size="20" fill="#eceef2">vars(list) == Evil()</text>
             <line x1="360" y1="54" x2="360" y2="86" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
             <!-- row 2 -->
             <rect x="60" y="88" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
-            <text x="360" y="116" text-anchor="middle" font-size="16" fill="#eceef2">mappingproxy.__eq__(proxy, evil)</text>
-            <text x="690" y="115" font-size="15" fill="#9ea1ab">C: mappingproxy_richcompare</text>
+            <text x="360" y="116" text-anchor="middle" font-size="20" fill="#eceef2">mappingproxy.__eq__(proxy, evil)</text>
             <line x1="360" y1="134" x2="360" y2="166" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
             <!-- row 3 DANGER -->
             <rect x="60" y="168" width="600" height="46" rx="8" fill="#231a1b" stroke="#5a3330"/>
-            <text x="360" y="196" text-anchor="middle" font-size="15.5" fill="#f0d3d0">PyObject_RichCompare(real_dict, evil, ==)</text>
-            <text x="690" y="189" font-size="15" fill="#e8695f">the LIVE dict becomes</text>
-            <text x="690" y="208" font-size="15" fill="#e8695f">the left operand ⚑</text>
+            <text x="360" y="196" text-anchor="middle" font-size="20" fill="#f0d3d0">PyObject_RichCompare(real_dict, evil, ==)</text>
             <line x1="360" y1="214" x2="360" y2="246" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
             <!-- row 4 -->
             <rect x="60" y="248" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
-            <text x="360" y="276" text-anchor="middle" font-size="15.5" fill="#eceef2">dict.__eq__(real_dict, evil) → NotImplemented</text>
-            <text x="690" y="275" font-size="15" fill="#9ea1ab">evil isn't a dict</text>
+            <text x="360" y="276" text-anchor="middle" font-size="20" fill="#eceef2">dict.__eq__(real_dict, evil) → NotImplemented</text>
             <line x1="360" y1="294" x2="360" y2="326" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
             <!-- row 5 DANGER -->
             <rect x="60" y="328" width="600" height="46" rx="8" fill="#231a1b" stroke="#5a3330"/>
-            <text x="360" y="356" text-anchor="middle" font-size="15.5" fill="#f0d3d0">Evil.__eq__(evil, real_dict)</text>
-            <text x="690" y="349" font-size="15" fill="#e8695f">reflected call: evil now</text>
-            <text x="690" y="368" font-size="15" fill="#e8695f">holds list's real __dict__ ⚑</text>
+            <text x="360" y="356" text-anchor="middle" font-size="20" fill="#f0d3d0">Evil.__eq__(evil, real_dict)</text>
             <line x1="360" y1="374" x2="360" y2="406" stroke="#e8695f" stroke-width="1.6" marker-end="url(#ahd)" color="#e8695f"/>
             <!-- row 6 RESULT -->
             <rect x="60" y="408" width="600" height="48" rx="8" fill="#1a2420" stroke="#2f4a3c"/>
-            <text x="360" y="437" text-anchor="middle" font-size="16" fill="#c7ead7">return other  →  real_dict</text>
-            <text x="690" y="436" font-size="15" fill="#6fcf97">you now own list.__dict__</text>
+            <text x="360" y="437" text-anchor="middle" font-size="20" fill="#c7ead7">return other  →  real_dict</text>
           </g>
         </svg>
         
@@ -469,87 +401,47 @@ print(type(vars(list) == Evil()))    # &lt;class 'dict'&gt;           the real o
     </section>
 
     <!-- 13 · the one line of C -->
-    <section class="slide">
-      <h1 class="title">The one line of C that does it</h1>
-      <figure class="code sm">
-        <div class="head"><span class="dot"></span><span class="lang c">c · Objects/descrobject.c (before the fix)</span><span class="run" aria-hidden="true">▷</span></div>
-        <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">static PyObject *
+    <section class="slide "><h1 class="title">The one line of C that does it</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">Objects/descrobject.c · before the fix</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">static PyObject *
 mappingproxy_richcompare(PyObject *self, PyObject *w, int op)
 {
     mappingproxyobject *v = (mappingproxyobject *)self;
     if (op == Py_EQ || op == Py_NE)
-        /* delegate straight to the wrapped mapping: */
-        return PyObject_RichCompare(v->mapping, w, op);   /* &lt;-- leaks v->mapping */
+        return PyObject_RichCompare(v-&gt;mapping, w, op);
     Py_RETURN_NOTIMPLEMENTED;
 }</code></pre></div>
-      </figure>
-      <ul class="b">
-        <li>For <span class="k">==</span> / <span class="k">!=</span>, the proxy forwards the comparison to the <b>live</b> wrapped dict.</li>
-        <li>That live dict is now an operand in a normal comparison — and we saw where normal comparison sends operands.</li>
-      </ul>
-    </section>
+    </figure></div></section>
 
     <!-- 14 · from mutation to crash -->
-    <section class="slide">
-      <h1 class="title">But how to crash Python?</h1>
-      <div class="split">
-        <figure class="code sm">
-          <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">leaked = vars(list) == Evil()
+    <section class="slide "><h1 class="title">But how to crash Python?</h1><div class="focus"><figure class="code" style="--code-size:24px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">leaked = vars(list) == Evil()
 
-leaked["probe"] = lambda self: ...
-hasattr(list, "probe")   # True -- cached
-del leaked["probe"]      # delete behind
-                         # the type's back
-hasattr(list, "probe")   # boom</code></pre></div>
-        </figure>
-        <div>
-          <ul class="b">
-            <li>We mutate the raw dict directly — bypassing <span class="k">type.__setattr__</span> entirely.</li>
-            <li class="dim">So the type's method cache and version tag are never invalidated. A cached entry ends up pointing at a freed object; the next lookup dereferences it.</li>
-          </ul>
-          <div class="stdout"><span class="tag">shell</span><span class="crash">zsh: segmentation fault  python3</span>
-terminated by signal: <span class="crash">SIGSEGV (-11)</span></div>
-        </div>
-      </div>
-    </section>
+leaked[&quot;probe&quot;] = lambda self: ...
+hasattr(list, &quot;probe&quot;)    # cached
+del leaked[&quot;probe&quot;]
+hasattr(list, &quot;probe&quot;)    # stale cache entry</code></pre></div>
+    </figure><div class="stdout"><span class="tag">shell</span><span class="crash">zsh: segmentation fault  python3
+SIGSEGV (-11)</span></div></div></section>
 
     <!-- Sources: https://github.com/python/cpython/issues/88004
          https://github.com/python/cpython/issues/152405 -->
     <!-- 15 · five years old -->
-    <section class="slide">
-      <h1 class="title">Plot twist: this is five years old</h1>
-      <div class="split wide-left">
-        <div>
-          <ul class="b">
-            <li>The <em>leak</em> was reported in <b>2021</b> (gh-88004, bpo-43838) and knowingly left unfixed.</li>
-            <li>A <span class="k">mappingproxy</span> was <b>never meant as a security boundary</b> — only to stop you from editing a class dict <em>by accident</em>.</li>
-            <li>Python is dynamic; reaching the internals was considered "fair game."</li>
-          </ul>
-        </div>
-        <div class="quotes">
-          <blockquote class="quote">…the reason we proxy in the first place is not absolute safety but to make sure people don't accidentally update the dict…
-            <span class="who">— guido, 2021 (gh-88004)</span></blockquote>
-          <div class="pill">The issue resurfaced in 2026</div>
-        </div>
-      </div>
-      <div class="callout">The 2021 report already demonstrated a crash. The 2026 report reopened the discussion about whether to change operator dispatch.</div>
-    </section>
+    <section class="slide "><h1 class="title">Plot twist: this is five years old</h1><div class="focus"><blockquote class="quote feature-quote">…the reason we proxy in the first place is not absolute safety but to make sure people don't accidentally update the dict…
+<span class="who">guido · gh-88004 · 2021</span></blockquote>
+<p class="brief-note">The 2021 report already included a crash</p></div></section>
 
     <!-- 16 · SECTION 2 -->
     <section class="slide section">
       <div class="kicker">Part 2</div>
       <h2 style="max-width:none"><span class="num">2 ·</span> Mappingproxy fixes</h2>
-      <p>How do you compare a proxy to something without ever handing out the real mapping? Harder than it looks.</p>
     </section>
 
     <!-- 17 · tempting fix -->
-    <section class="slide">
-      <h1 class="title">The tempting fix</h1>
-      <div class="split">
-        <figure class="code xs">
-          <div class="head"><span class="dot"></span><span class="lang">python</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from collections.abc import Mapping
+    <section class="slide "><h1 class="title">The tempting fix</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from collections.abc import Mapping
 
 def proxy_eq(proxy, other):
     if not isinstance(other, Mapping):
@@ -558,133 +450,48 @@ def proxy_eq(proxy, other):
         len(proxy) == len(other)
         and all(k in other and proxy[k] == other[k]
                 for k in proxy)
-    )
-# never hands `other` the real dict... but</code></pre></div>
-        </figure>
-        <div>
-          <ul class="b">
-            <li>"Just compare the pairs yourself, and never pass the dict out."</li>
-            <li class="dim">And it quietly <b>redefines what equality means</b> — which isn't ours to redefine.</li>
-          </ul>
-        </div>
-      </div>
-      <div class="callout">Before you can pick an implementation, you have to decide what <span class="k">proxy == other</span> is even supposed to mean.</div>
-    </section>
+    )</code></pre></div>
+    </figure></div></section>
 
     <!-- 18 · two meanings -->
-    <section class="slide">
-      <h1 class="title">Two meanings of <span class="k">proxy == other</span></h1>
-      <div class="cols">
-        <div class="card">
-          <h3>Meaning A — generic mapping equality<span class="tag">compare the pairs yourself</span></h3>
-          <p>Equal iff they currently expose the same key/value pairs. The proxy does the work; the real dict never leaves.</p>
-          <ul>
-            <li>Encapsulated and safe by construction</li>
-            <li>But ignores a <span class="k">dict</span> subclass's custom <span class="k">__eq__</span></li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Meaning B — transparent delegation<span class="tag">compare as the wrapped thing would</span></h3>
-          <p>The proxy compares exactly the way its underlying mapping would — subclass behaviour and all.</p>
-          <ul>
-            <li>Faithful to the wrapped object</li>
-            <li>But needs to hand the comparison to the real mapping</li>
-          </ul>
-        </div>
-      </div>
-      <div class="callout">CPython chose <b>Meaning B</b> long ago, and code relies on it. You can't just swap to A without breaking code.</div>
-    </section>
+    <section class="slide "><h1 class="title">Two meanings of <span class="k">proxy == other</span></h1><div class="focus"><div class="cols comparison">
+<div><h2>Compare the pairs</h2><p>Same keys and values</p></div>
+<div><h2>Delegate</h2><p>The mapping’s own <span class="k">__eq__</span></p><p class="brief-note">CPython’s existing behaviour</p></div>
+</div></div></section>
 
     <!-- 19 · the chosen fix -->
-    <section class="slide">
-      <h1 class="title">The chosen fix: delegate to a <em>copy</em></h1>
-      <div class="split wide-left">
-        <figure class="code xs">
-          <div class="head"><span class="dot"></span><span class="lang c">c · after gh-152405 / PR #152483 (simplified)</span><span class="run" aria-hidden="true">▷</span></div>
-          <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">if (op == Py_EQ || op == Py_NE) {
-    if (PyDict_CheckExact(v->mapping)   /* a plain dict */
-        &amp;&amp; !is_dict_like(w)) {          /* other side is "exotic" */
-        /* compare a throwaway COPY, not the original: */
-        PyObject *copy = PyDict_Copy(v->mapping);
-        PyObject *res  = PyObject_RichCompare(copy, w, op);
+    <section class="slide "><h1 class="title">The chosen fix: delegate to a <em>copy</em></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">PR #152483 · simplified</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">if (op == Py_EQ || op == Py_NE) {
+    if (PyDict_CheckExact(v-&gt;mapping) &amp;&amp; !is_dict_like(w)) {
+        PyObject *copy = PyDict_Copy(v-&gt;mapping);
+        PyObject *res = PyObject_RichCompare(copy, w, op);
         Py_DECREF(copy);
         return res;
     }
-    return PyObject_RichCompare(v->mapping, w, op);  /* fast path */
+    return PyObject_RichCompare(v-&gt;mapping, w, op);
 }</code></pre></div>
-        </figure>
-        <div>
-          <ul class="b">
-            <li>Still Meaning&nbsp;B — but in the dangerous case, delegate to a <b>copy</b>.</li>
-            <li><span class="k">Evil.__eq__</span> receives a separate dictionary. Changes to that copy leave the original dictionary unchanged.</li>
-            <li class="dim"><span class="k">is_dict_like(w)</span> ≈ other side is a dict / mappingproxy / OrderedDict / frozendict.</li>
-          </ul>
-        </div>
-      </div>
-    </section>
+    </figure></div></section>
 
     <!-- 20 · trade-offs -->
-    <section class="slide">
-      <h1 class="title">Nothing is free: the trade-offs</h1>
-      <div class="cols c3">
-        <div class="card">
-          <h3>Performance</h3>
-          <ul>
-            <li>Copying a big dict isn't free</li>
-            <li>So the guard is narrow: skip the copy for dict-vs-dict and proxy-vs-proxy</li>
-            <li>10-item bench: 74.6 → 73.8 ns (noise)</li>
-            <li>OrderedDict / frozendict left uncopied on purpose</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Compatibility</h3>
-          <ul>
-            <li>The result is now a <em>copy</em>, so <span class="k">result is original</span> flips True → False</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Coverage</h3>
-          <ul>
-            <li>Only <span class="k">==</span> / <span class="k">!=</span> is fixed</li>
-            <li>The <span class="k">|</span> twin is not</li>
-            <li>Backported to 3.15 only — not 3.13 / 3.14</li>
-          </ul>
-        </div>
-      </div>
-      <div class="callout">The fix is deliberately the <b>least-modifying</b> change that removes the crash path — not a redesign of the proxy.</div>
-    </section>
+    <section class="slide "><h1 class="title">Nothing is free: the trade-offs</h1><div class="focus"><div class="cols c3 comparison tradeoffs">
+<div><h2>Performance</h2><p>Copy on the narrow path</p></div>
+<div><h2>Compatibility</h2><p class="mono">result is original</p><p class="brief-note">True → False</p></div>
+<div><h2>Coverage</h2><p><span class="k">==</span> / <span class="k">!=</span></p><p class="brief-note">3.15 only</p></div>
+</div></div></section>
 
     <!-- 21 · the human part -->
-    <section class="slide">
-      <h1 class="title">The part they don't teach you</h1>
-      <div class="split">
-        <div class="quotes">
-          <blockquote class="quote">Being able to access the underlying dict is not a bug, nor is it a cause of crashes.
-            <span class="who">— methane</span></blockquote>
-          <blockquote class="quote">A comparison operator is supposed to not modify its operands.
-            <span class="who">— serhiy-storchaka</span></blockquote>
-        </div>
-        <div>
-          <ul class="b">
-            <li>Even after merging, maintainers asked: should we <b>revert</b> it?</li>
-            <li>The agreed non-code fix: <b>document</b> that a proxy doesn't truly hide its mapping…</li>
-            <li>…and point people at the new <span class="k">frozendict</span> (3.15+) when they need the real thing.</li>
-          </ul>
-        </div>
-      </div>
-      <div class="callout">Merged ≠ settled. "Is this worth fixing?" is a judgement about risk, speed and compatibility — and experts disagreed.</div>
-    </section>
+    <section class="slide "><h1 class="title">The part they don't teach you</h1><div class="focus"><div class="quotes debate">
+<blockquote class="quote">Being able to access the underlying dict is not a bug, nor is it a cause of crashes.<span class="who">methane</span></blockquote>
+<blockquote class="quote">A comparison operator is supposed to not modify its operands.<span class="who">serhiy-storchaka</span></blockquote>
+</div></div></section>
 
     <!-- 22 · takeaways -->
-    <section class="slide">
-      <h1 class="title">What to take home</h1>
-      <ul class="b">
-        <li>Read-only access through a proxy does not guarantee isolation of the underlying mapping.</li>
-        <li><b><span class="k">==</span> is not a safe operation.</b> Comparison can hand your objects to code you didn't write.</li>
-        <li>"Can't mutate by accident" and "can't mutate at all" are <b>different guarantees</b>. A <span class="k">mappingproxy</span> only promises the first.</li>
-        <li>Fixing a known, five-year-old "won't fix" is an <b>engineering judgement</b> — correctness, performance, compatibility, and risk, all at once.</li>
-      </ul>
-    </section>
+    <section class="slide "><h1 class="title">What to take home</h1><div class="focus"><ul class="takeaways">
+<li>Read-only ≠ isolated</li>
+<li><span class="k">==</span> can call arbitrary code</li>
+<li>Fixes have trade-offs</li>
+</ul></div></section>
 
 
   </div><!-- /stage -->
