@@ -64,7 +64,7 @@ The smoking gun: `type(vars(list))` is `mappingproxy`, read-only. But `vars(list
 ## 12 · "The call sequence of `vars(list) == Evil()`"  ★
 *(~55s)* `[ walk the diagram top to bottom ]`
 
-Every step here is boring, ordinary Python — that's the point. One: we write the comparison. Two: it calls the proxy's compare, `mappingproxy_richcompare` in C. Three — the problem — the proxy *delegates*: it compares with the real, live dict as the left operand. Four: `dict.__eq__(real_dict, evil)` — Evil isn't a dict, so, NotImplemented. Five — the reflected call — Python flips it: `Evil.__eq__(evil, real_dict)`, and Evil is handed the real dict. Six: Evil returns it, we receive it. Every hop legal; together, a leak.
+Every step here is boring, ordinary Python — that's the point. One: we write the comparison. Two: it calls the proxy's compare, `mappingproxy_richcompare` in C. Three — the problem — the proxy *delegates*: it compares with the real, live dict as the left operand. Four: `real_dict.__eq__(evil)` — Evil isn't a dict, so, NotImplemented. Five — the reflected call — Python flips it: `evil.__eq__(real_dict)`, and Evil is handed the real dict. Six: Evil returns it, we receive it. Every hop legal; together, a leak.
 
 ## 13 · "The one line of C that does it"
 *(~30s)*
