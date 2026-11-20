@@ -116,6 +116,10 @@ One proposal was to make changes to a built-in type’s dictionary safe. If that
 Another proposal was to have the proxy decline the comparison. Python would then call the other object’s equality method with the read-only proxy. The method can still read the keys and values, so Python can skip the copy. If the method checks for a real dictionary, it might give a different answer.
 
 ## 22 · "What to take home"
-*(~35s)*
+*(~30s)*
 
-Four things. A view is a window, not a wall — read-only isn't isolation. `==` is not safe — it can hand your objects to code you didn't write. "Can't change by accident" and "can't change at all" are different guarantees. And fixing a five-year-old "won't fix" is an engineering judgment — the patch is the easy part; agreeing it's a bug is the hard part.
+First, even in a language as mature as Python, ordinary code can still uncover a bug in the interpreter.
+
+Second, operators can call methods. With `==`, which method runs depends on the objects on both sides.
+
+Third, knowing what broke still leaves you choices about how to fix it. Copying the dictionary takes time. Passing the proxy to the equality method can change the answer it gives.
