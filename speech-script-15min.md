@@ -9,7 +9,7 @@ Plain text = what you say. `[ brackets ]` = cues, don't read aloud.
 ## 1 · Cover
 *(~25s)*
 
-Quick show of hands — who thinks of `==` as a *safe* operation? Just compares two values, no side effects? `[ beat ]` Hold that thought. In the next fifteen minutes I'll show you eleven lines of ordinary Python that use `==` to reach inside a built-in type, rewrite it, and crash the interpreter with a segfault — no C at all. It's a real CPython bug: issue 152405.
+Quick show of hands. Who thinks ordinary Python code can make the interpreter access memory it’s already freed? `[ beat ]` Python manages memory for us. We trust the interpreter to keep track of which objects are still alive. I’ll show you eleven lines of Python that break that expectation and make CPython segfault. It starts with `==`.
 
 ## 2 · Outline
 *(~15s)*
