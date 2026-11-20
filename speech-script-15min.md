@@ -94,7 +94,7 @@ Obvious fix: compare the pairs yourself, never pass the dict out. But — it qui
 ## 18 · "Two meanings of `proxy == other`"
 *(~45s)*
 
-Two answers. Meaning A — generic equality: equal if they expose the same pairs; the proxy does it itself, nothing leaks — but it ignores a subclass's custom `__eq__`. Meaning B — delegation: compare exactly as the wrapped mapping would, subclass behaviour and all — but you must hand the comparison to the real mapping, which is how we got here. CPython chose B long ago, and code depends on it — so you can't just switch to A.
+Two answers. Meaning A — generic equality: equal if they expose the same pairs; the proxy does it itself, nothing leaks — but it ignores a subclass's custom `__eq__`. Meaning B — delegation: compare exactly as the wrapped mapping would, subclass behavior and all — but you must hand the comparison to the real mapping, which is how we got here. CPython chose B long ago, and code depends on it — so you can't just switch to A.
 
 ## 19 · "The chosen fix: delegate to a *copy*"
 *(~45s)*
