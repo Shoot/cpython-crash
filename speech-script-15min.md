@@ -54,7 +54,7 @@ So how did ordinary Python code crash CPython? It started with a dictionary leak
 ## 10 · "Eleven lines that rewrite `list`"
 *(~50s)* `[ live demo if you can ]`
 
-Here it is — all of it. `Evil` has one method: `__eq__` returns whatever it's compared to. Then: `leaked = vars(list) == Evil()`. We compare the read-only proxy to an Evil object — and `leaked` is now a *writable* dictionary. So we add a `prepend` method to `list`, call `x.prepend(7)`, and it works — `[7, 3, 5, 2]`. We just added a method to a built-in type, from pure Python, through a comparison. `[ pause ]` Let's see what happened.
+Here it is — all of it. `Evil` has one method: `__eq__` returns whatever it's compared to. Then: `leaked = vars(list) == Evil()`. We compare the read-only proxy to an Evil object — and `leaked` is now a *writable* dictionary. So we add a `prepend` method to `list`, call `x.prepend(7)`, and it works — `7` gets added to the beginning. We just added a method to a built-in type, from pure Python, through a comparison. `[ pause ]` Let's see what happened.
 
 ## 11 · "Wait — what just came back?"
 *(~30s)*
