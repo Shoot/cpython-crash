@@ -49,7 +49,7 @@ Last reminder — the hinge. `==` runs *your* code. `42 == Spy` calls `42.__eq__
 ## 9 · The bug
 *(~5s)*
 
-Now the bug — reported last year, titled "vars's mapping proxy can expose the internal dictionary, even for built-in types."
+So how did ordinary Python code crash CPython? It started with a dictionary leak.
 
 ## 10 · "Eleven lines that rewrite `list`"
 *(~50s)* `[ live demo if you can ]`
