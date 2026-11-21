@@ -111,7 +111,7 @@ Nothing's free. Performance: copies cost, so the guard is narrow — dict-versus
 
 Even after merging, the developers didn't agree
 
-One proposal was to make changes to a built-in type’s dictionary safe. If that was too hard, freeze the dictionary itself. Then it would stay read-only even if a comparison exposed it.
+One proposal was to make changes to a built-in type’s dictionary memory-safe. If that was too hard, freeze the dictionary itself. Then it would stay read-only even if a comparison exposed it.
 
 Another proposal was to have the proxy decline the comparison. Python would then call the other object’s equality method with the read-only proxy. The method can still read the keys and values, so Python can skip the copy. If the method checks for a real dictionary, it might give a different answer.
 
