@@ -34,7 +34,7 @@ Now — classes are objects too. `list`, `dict`, `int` are all instances of `typ
 ## 6 · "Why a type's namespace is locked"  ★
 *(~45s)*
 
-Why wrap it? Try to write, and you get a TypeError. And built-in types bolt the normal door too — `list.speak = ...` fails. Here's why: setting a type attribute the proper way goes through `type.__setattr__`, which updates the interpreter's method cache and version tags so everything stays consistent. The raw dict has no such guard — edit it directly and you can corrupt the type system. So Python hides it behind a read-only window. Crucial point: that lock stops *accidents*, not attackers. Remember that.
+Why wrap it? Try to write to mappingproxy, and you get a TypeError. Here's why: setting a type attribute the proper way goes through `type.__setattr__`, which updates the interpreter's method cache and version tags so everything stays consistent. The raw dict has no such guard — edit it directly and you can corrupt the type system. So Python hides it behind a read-only window. Crucial point: that lock stops *accidents*, not attackers. Remember that.
 
 ## 7 · "Meet `types.MappingProxyType`"
 *(~35s)*
@@ -104,7 +104,7 @@ The fix that shipped ~~— PR 152483~~ — keeps delegation, Meaning B, but in t
 ## 20 · "Nothing is free: the trade-offs"
 *(~40s)*
 
-Nothing's free. Performance: copies cost, so the guard is narrow — dict-versus-dict skips it; a ten-item benchmark barely moved. Compatibility: the result is now a copy, so `result is original` flips to False. Coverage: only `==` and `!=` are fixed.
+Nothing's free. Performance: copies cost, so the guard is narrow — dict-versus-dict skips it. Compatibility: the result is now a copy, so `result is original` flips to False. Coverage: only `==` and `!=` are fixed.
 
 ## 21 · "The part they don't teach you"  ★
 *(~50s)*
