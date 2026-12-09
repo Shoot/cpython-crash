@@ -29,7 +29,7 @@ An object's attributes live in a dictionary — `__dict__` — and `vars(obj)` h
 ## 5 · "Classes are objects too"
 *(~35s)*
 
-Now — classes are objects too. `list`, `dict`, `int` are all instances of `type`, and they have namespaces too. But watch the *type* of that namespace. For an instance, `vars` gave a plain dict. For a class — `vars(list)` — it gives a `mappingproxy`. Not a dict. Something else. That one difference is the whole story.
+Now — classes are objects too. `list`, `dict`, `int` are all instances of `type`, and they have dicts too. But watch the *type* of that dict. For an instance, `vars` gave a plain dict. For a class — `vars(list)` — it gives a `mappingproxy`. Not a dict. Something else. That one difference is the whole story.
 
 ## 6 · "Why a type's namespace is locked"  ★
 *(~45s)*
@@ -39,7 +39,7 @@ Why wrap it? Try to write to mappingproxy, and you get a TypeError. Here's why: 
 ## 7 · "Meet `types.MappingProxyType`"
 *(~35s)*
 
-The window is `types.MappingProxyType`. Forwards reads, refuses writes — and it does *not* copy. It *wraps*: it holds a pointer to the real dict. Watch — change the original, and the view immediately shows it. So `vars(list)` is a thin read-only wrapper around list's actual, mutable dictionary. The real thing is right behind the glass. "Wraps, not copies."
+The window is `types.MappingProxyType`. Forwards reads, refuses writes — and it does *not* copy. It *wraps*: it holds a pointer to the real dict. Watch — change the original, and the view immediately shows it. So `vars(list)` is a thin read-only wrapper around list's actual, mutable dictionary. The real thing is right behind the glass.
 
 ## 8 · "Reminder: `==` runs *your* code"  ★
 *(~45s)*
@@ -79,12 +79,12 @@ Reading it is one thing — let's crash python. Leak the dict, inject an attribu
 ## 15 · "Plot twist: this is five years old"  ★
 *(~45s)*
 
-Here's the twist. This leak isn't new — reported in 2021, and knowingly left unfixed. Because a mappingproxy was never a security boundary; it only exists to stop you editing a class dict *by accident*. Guido said so himself. Python's dynamic — reaching the internals if you really try has always been fair game. So what changed in 2026? The crash. "You can read it if you're determined" is a design choice. "You can segfault the interpreter from pure Python" is not. That turned it from a curiosity into a memory-safety bug.
+Here's the twist. This leak isn't new — reported in 2021, and knowingly left unfixed. Because a mappingproxy was never a security boundary; it only exists to stop you editing a class dict *by accident*. Guido said so himself. Python's dynamic — reaching the internals if you really try has always been fair game. So what changed in 2026? It was found out this can lead to crash. That turned it from a curiosity into a memory-safety bug.
 
 ## 16 · Mappingproxy fixes
 *(~5s)*
 
-So how do you compare a proxy without ever leaking the mapping? Harder than it looks.
+So how do you compare a proxy without ever leaking the dict? Harder than it looks.
 
 ## 17 · "The tempting fix"
 *(~30s)*

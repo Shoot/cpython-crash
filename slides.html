@@ -1,0 +1,602 @@
+<meta charset="utf-8">
+<title>Breaking Python (15-min)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/c.min.js"></script>
+
+<style>
+/* ── Layout concept: a fixed 1280×720 stage, scaled to fit the viewport; one
+      dark "lecture" world, left-aligned titles, line-numbered code, quiet footer. ── */
+:root{
+  color-scheme: dark;
+  /* color */
+  --bg:#141518;          /* deep neutral, a hair of blue */
+  --panel:#1d1f25;       /* code / diagram surface */
+  --panel-2:#23262e;
+  --fg:#eceef2;          /* primary text */
+  --fg-dim:#9ea1ab;      /* secondary */
+  --fg-faint:#5d616c;    /* footer, gutters */
+  --rule:#2b2e37;
+  --accent:#78a6e0;      /* muted blue (matches the reference subtitle) */
+  --accent-soft:#2e3a4d;
+  --good:#6fcf97;
+  --danger:#e8695f;
+  --warn:#e0b571;
+  /* syntax */
+  --c-key:#c58fe0;       /* keywords */
+  --c-str:#e0a56b;       /* strings */
+  --c-com:#656975;       /* comments */
+  --c-num:#d6a35c;       /* numbers */
+  --c-fn:#78a6e0;        /* functions / titles */
+  --c-type:#5bc3b0;      /* types / built-ins */
+  --c-meta:#8a8f9c;      /* meta, decorators */
+  /* type */
+  --sans:"Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+*{box-sizing:border-box}
+code,.k,.mono,svg text{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:var(--sans); overflow:hidden;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+
+/* ── deck / stage scaling ── */
+.deck{position:fixed; inset:0; overflow:hidden; background:var(--bg)}
+.stage{
+  position:absolute; top:50%; left:50%;
+  width:1280px; height:720px;
+  transform:translate(-50%,-50%) scale(var(--s,1));
+  transform-origin:center center;
+}
+.slide{
+  position:absolute; inset:0;
+  padding:62px 76px 54px;
+  display:none; flex-direction:column;
+  background:var(--bg);
+}
+.slide.active{display:flex}
+@media (prefers-reduced-motion:no-preference){
+  .slide.active{animation:fade .28s ease}
+  @keyframes fade{from{opacity:.0}to{opacity:1}}
+}
+
+/* ── slide furniture ── */
+h1.title{font-size:46px; line-height:1.08; font-weight:600; letter-spacing:-.015em; margin:0 0 26px; text-wrap:balance}
+h1.title .n{color:var(--accent); font-weight:600; margin-right:.2em}
+.lead{color:var(--fg-dim); font-size:23px; margin-top:-14px; margin-bottom:22px; max-width:50ch; line-height:1.45}
+.slide-foot{
+  position:absolute; left:76px; right:76px; bottom:24px;
+  display:flex; justify-content:space-between; align-items:baseline;
+  font-size:13px; color:var(--fg-faint); letter-spacing:.02em;
+}
+.slide-foot .num{font-variant-numeric:tabular-nums}
+
+/* ── bullets ── */
+ul.b{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:15px}
+ul.b li{position:relative; padding-left:26px; font-size:24px; line-height:1.42; color:var(--fg); max-width:62ch}
+ul.b li::before{content:""; position:absolute; left:2px; top:.62em; width:8px; height:8px; background:var(--accent); border-radius:1px}
+ul.b li.dim{color:var(--fg-dim)}
+ul.b ul{list-style:none; margin:11px 0 0; padding:0; display:flex; flex-direction:column; gap:9px}
+ul.b ul li{font-size:20px; color:var(--fg-dim); padding-left:24px}
+ul.b ul li::before{width:6px; height:6px; top:.6em; background:var(--fg-faint)}
+b,strong{font-weight:600; color:var(--fg)}
+em{font-style:italic; color:var(--fg)}
+.k{font-family:var(--mono); font-size:.86em; background:var(--panel-2); border:1px solid var(--rule); border-radius:5px; padding:.08em .38em; color:#dfe2ea}
+.accent{color:var(--accent)}
+.danger{color:var(--danger)}
+.good{color:var(--good)}
+
+/* ── section dividers ── */
+.slide.section{justify-content:center; align-items:flex-start}
+.slide.section .kicker{font-size:17px; letter-spacing:.32em; text-transform:uppercase; color:var(--accent); margin-bottom:18px; font-weight:600}
+.slide.section h2{font-size:78px; line-height:1.02; font-weight:700; letter-spacing:-.02em; margin:0; max-width:18ch}
+.slide.section h2 .num{color:var(--fg-faint); font-weight:600}
+.slide.section p{color:var(--fg-dim); font-size:22px; margin-top:22px; max-width:46ch; line-height:1.45}
+
+/* ── title slide ── */
+.slide.cover{justify-content:center; align-items:center; text-align:center}
+.slide.cover .deck-kicker{font-size:16px; letter-spacing:.34em; text-transform:uppercase; color:var(--accent); font-weight:600; margin-bottom:30px}
+.slide.cover h1{font-size:70px; line-height:1.03; font-weight:700; letter-spacing:-.025em; margin:0; max-width:17ch}
+.slide.cover h1 .mono{font-family:var(--mono); font-weight:700; color:var(--accent); font-size:.9em}
+.slide.cover .sub{font-size:25px; color:var(--fg-dim); margin-top:26px; max-width:50ch; line-height:1.45}
+.slide.cover .rule{width:64px; height:2px; background:var(--rule); margin:34px 0}
+.slide.cover .by{font-size:16px; color:var(--fg-faint); letter-spacing:.04em}
+
+/* ── code blocks ── */
+figure.code{margin:0; background:var(--panel); border:1px solid var(--rule); border-radius:10px; overflow:hidden; box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+figure.code .head{display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--rule); background:linear-gradient(var(--panel-2),var(--panel))}
+figure.code .head .lang{font-family:var(--mono); font-size:12px; letter-spacing:.06em; color:var(--fg-dim); text-transform:lowercase}
+figure.code .head .lang.c{color:var(--c-type)}
+figure.code .head .dot{width:9px; height:9px; border-radius:50%; background:var(--accent-soft); border:1px solid var(--rule)}
+figure.code .head .run{margin-left:auto; color:var(--fg-faint); font-size:13px}
+.code-body{display:flex; align-items:stretch; overflow-x:auto}
+.code-body .ln{
+  flex:none; margin:0; padding:14px 0 14px 16px; text-align:right;
+  font-family:var(--mono); font-size:var(--code-size,18px); line-height:1.6;
+  color:var(--fg-faint); user-select:none; border-right:1px solid var(--rule);
+  min-width:46px;
+}
+.code-body pre.src{margin:0; padding:14px 18px; overflow:visible; flex:1 1 auto; min-width:0}
+.code-body pre.src code{
+  font-family:var(--mono); font-size:var(--code-size,18px); line-height:1.6;
+  background:none; padding:0; color:#e6e8ee; white-space:pre;
+}
+figure.code.sm{--code-size:16px}
+figure.code.xs{--code-size:14.5px}
+
+/* highlight.js token theme (hand-themed; no external CSS) */
+.hljs-keyword,.hljs-literal,.hljs-selector-tag{color:var(--c-key)}
+.hljs-string,.hljs-meta-string{color:var(--c-str)}
+.hljs-comment{color:var(--c-com); font-style:italic}
+.hljs-number{color:var(--c-num)}
+.hljs-title,.hljs-title.function_,.hljs-section{color:var(--c-fn)}
+.hljs-title.class_,.hljs-type,.hljs-built_in{color:var(--c-type)}
+.hljs-params{color:#e6e8ee}
+.hljs-attr,.hljs-property{color:#d9dde6}
+.hljs-meta{color:var(--c-meta)}
+.hljs-operator,.hljs-punctuation{color:var(--fg-dim)}
+.hljs-built_in{color:var(--c-type)}
+
+/* program output */
+.stdout{margin:12px 0 0; font-family:var(--mono); font-size:16px; line-height:1.55;
+  color:var(--fg-dim); background:#101216; border:1px dashed var(--rule); border-radius:8px;
+  padding:11px 14px; position:relative; white-space:pre-wrap}
+.stdout .tag{position:absolute; top:-9px; left:14px; background:var(--bg); padding:0 7px; font-family:var(--sans);
+  font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--fg-faint)}
+.stdout .ok{color:var(--good)} .stdout .crash{color:var(--danger)}
+
+/* two-up / columns */
+.cols{display:grid; grid-template-columns:1fr 1fr; gap:26px; align-items:start}
+.cols.c3{grid-template-columns:1fr 1fr 1fr; gap:20px}
+.card{background:var(--panel); border:1px solid var(--rule); border-radius:10px; padding:20px 22px}
+.card h3{margin:0 0 10px; font-size:20px; font-weight:600}
+.card h3 .tag{font-family:var(--mono); font-size:13px; color:var(--fg-faint); font-weight:500; display:block; margin-top:2px}
+.card p{margin:0; font-size:18px; line-height:1.46; color:var(--fg-dim)}
+.card ul{margin:8px 0 0; padding-left:0; list-style:none; display:flex; flex-direction:column; gap:7px}
+.card ul li{font-size:17px; color:var(--fg-dim); padding-left:18px; position:relative; line-height:1.4}
+.card ul li::before{content:""; position:absolute; left:0; top:.6em; width:6px; height:6px; border-radius:1px; background:var(--accent)}
+.card.danger-card{border-color:#5a3330} .card.danger-card h3{color:var(--danger)}
+.card.good-card{border-color:#2f4a3c} .card.good-card h3{color:var(--good)}
+
+.split{display:grid; grid-template-columns:1.05fr .95fr; gap:30px; align-items:center; flex:1}
+.split.wide-left{grid-template-columns:1.25fr .75fr}
+figure.fig{margin:0}
+figure.fig svg{width:100%; max-width:1080px; height:auto; display:block; margin:0 auto}
+figure.fig figcaption{margin-top:12px; font-size:15px; color:var(--fg-faint); line-height:1.4}
+
+.quote{font-size:21px; line-height:1.5; color:var(--fg); border-left:3px solid var(--accent-soft); padding:4px 0 4px 20px; margin:0}
+.quote .who{display:block; margin-top:8px; font-size:15px; color:var(--fg-faint); font-family:var(--mono)}
+.quotes{display:flex; flex-direction:column; gap:20px}
+
+.callout{margin-top:auto; font-size:21px; color:var(--fg); background:var(--panel); border:1px solid var(--rule); border-left:3px solid var(--accent); border-radius:8px; padding:15px 20px}
+.callout.bad{border-left-color:var(--danger)}
+.pill{display:inline-block; font-family:var(--mono); font-size:13px; color:var(--fg-dim); border:1px solid var(--rule); border-radius:999px; padding:3px 11px; background:var(--panel)}
+
+/* ── fixed HUD (unscaled) ── */
+.hud{position:fixed; right:18px; bottom:16px; display:flex; align-items:center; gap:10px; z-index:20;
+  font-family:var(--mono); font-size:13px; color:var(--fg-faint)}
+.hud button{all:unset; cursor:pointer; width:30px; height:30px; display:grid; place-items:center;
+  border:1px solid var(--rule); border-radius:7px; color:var(--fg-dim); background:rgba(29,31,37,.6)}
+.hud button:hover{color:var(--fg); border-color:var(--fg-faint)}
+.hud button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.hud .count{font-variant-numeric:tabular-nums; min-width:44px; text-align:center}
+.progress{position:fixed; left:0; top:0; height:2px; background:var(--accent); width:0; z-index:20; transition:width .25s ease}
+.hint{position:fixed; left:18px; bottom:18px; z-index:20; font-family:var(--mono); font-size:12px; color:var(--fg-faint);
+  opacity:.9; transition:opacity .6s ease}
+.hint.gone{opacity:0}
+
+@media (max-width:520px){ .hint{display:none} }
+
+/* ── print / PDF export (activates under print media; never triggers in the artifact) ── */
+@media print{
+  @page{ size:13.333in 7.5in; margin:0 }
+  html,body{height:auto;overflow:visible;background:var(--bg)}
+  *{-webkit-print-color-adjust:exact !important; print-color-adjust:exact !important}
+  .deck{position:static}
+  .stage{position:static; transform:none !important; width:1280px; height:auto}
+  .slide{position:relative; inset:auto; display:flex !important; width:1280px; height:720px;
+         break-after:page; page-break-after:always; overflow:hidden}
+  .slide:last-child{break-after:auto; page-break-after:auto}
+  .hud,.hint,.progress{display:none !important}
+}
+
+/* Spoken explanations stay in the speaker script. Slides carry the evidence. */
+.focus{flex:1;display:flex;flex-direction:column;justify-content:center;gap:24px;min-height:0}
+.focus figure.code{flex-shrink:0}
+.focus .code-body .ln,.focus .code-body pre.src code{line-height:1.45}
+.focus .stdout{margin:0;font-size:23px;padding:18px 22px}
+.focus .cols{width:100%}
+.route{margin:0;padding-left:1.25em;font-size:43px;line-height:1.9}
+.route li::marker{color:var(--accent)}
+.feature-quote{font-size:34px;line-height:1.45;max-width:30ch}
+.quote .who{font-size:18px;margin-top:18px}
+.brief-note{font-size:23px;line-height:1.4;color:var(--fg-dim);margin:16px 0 0}
+.comparison{gap:50px;align-items:start}
+.comparison h2{font-size:31px;line-height:1.2;font-weight:600;margin:0 0 24px;color:var(--accent)}
+.comparison p{font-size:27px;line-height:1.5;margin:0 0 16px}
+.comparison .brief-note{font-size:22px;color:var(--fg-dim)}
+.tradeoffs{gap:36px}
+.tradeoffs p{font-size:23px}
+.mono{font-family:var(--mono)}
+.debate{gap:50px;max-width:970px}
+.debate .quote{font-size:30px;line-height:1.4}
+.takeaways{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:34px;font-size:39px;line-height:1.3}
+
+</style>
+
+<div class="deck" id="deck">
+  <div class="progress" id="prog"></div>
+  <div class="stage" id="stage">
+
+    <!-- 1 · COVER -->
+    <section class="slide cover">
+  <h1>Breaking Python with <span class="mono">==</span></h1>
+  <div class="by" style="margin-top:40px">CPython gh-152405</div>
+</section>
+
+    <!-- 2 · OUTLINE -->
+    <section class="slide "><h1 class="title">Where we're going</h1><div class="focus"><ol class="route"><li>Groundwork</li><li>The bug</li><li>The fixes</li></ol></div></section>
+
+    <!-- 3 · SECTION 0 -->
+    <section class="slide section">
+      <div class="kicker">Part 0</div>
+      <h2><span class="num">0 ·</span> Groundwork</h2>
+    </section>
+
+    <!-- 4 · namespaces are dicts -->
+    <section class="slide "><h1 class="title">Attributes live in a dict</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Dog:
+    pass
+
+d = Dog()
+d.tricks = [&quot;roll&quot;]
+print(vars(d))               # {&#x27;tricks&#x27;: [&#x27;roll&#x27;]}
+print(type(vars(d)))         # &lt;class &#x27;dict&#x27;&gt;
+
+vars(d)[&quot;speak&quot;] = &quot;woof&quot;
+print(d.speak)               # woof</code></pre></div>
+    </figure></div></section>
+
+    <!-- 5 · classes are objects -->
+    <section class="slide "><h1 class="title">Classes are objects too</h1><div class="focus"><figure class="code" style="--code-size:23px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">print(isinstance(list, type))    # True
+
+print(type(vars(d)))             # &lt;class &#x27;dict&#x27;&gt;
+print(type(vars(Dog)))           # &lt;class &#x27;mappingproxy&#x27;&gt;
+print(type(vars(list)))          # &lt;class &#x27;mappingproxy&#x27;&gt;</code></pre></div>
+    </figure></div></section>
+
+    <!-- 6 · why locked -->
+    <section class="slide "><h1 class="title">Why a type's dict is locked</h1><div class="focus"><div class="cols"><figure class="code" style="--code-size:20px">
+      <div class="head"><span class="dot"></span><span class="lang">User-defined class</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; vars(Dog)[&quot;speak&quot;] = &quot;woof&quot;
+TypeError: &#x27;mappingproxy&#x27; object
+does not support item assignment
+
+&gt;&gt;&gt; Dog.speak = &quot;woof&quot;
+&gt;&gt;&gt; Dog().speak
+&#x27;woof&#x27;</code></pre></div>
+    </figure><figure class="code" style="--code-size:20px">
+      <div class="head"><span class="dot"></span><span class="lang">Built-in type</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; vars(list)[&quot;speak&quot;] = &quot;woof&quot;
+TypeError: &#x27;mappingproxy&#x27; object
+does not support item assignment
+
+&gt;&gt;&gt; list.speak = &quot;woof&quot;
+TypeError: cannot set &#x27;speak&#x27;
+attribute of immutable type &#x27;list&#x27;</code></pre></div>
+    </figure></div></div></section>
+
+    <!-- 7 · MappingProxyType -->
+    <section class="slide "><h1 class="title">Meet <span class="k">types.MappingProxyType</span></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from types import MappingProxyType
+
+real = {&quot;level&quot;: 1}
+view = MappingProxyType(real)
+
+view[&quot;level&quot;] = 99        # TypeError: ... item assignment
+
+real[&quot;level&quot;] = 99
+print(view[&quot;level&quot;])      # 99</code></pre></div>
+    </figure></div></section>
+
+    <!-- 8 · == runs your code -->
+    <section class="slide "><h1 class="title">Reminder: <span class="k">==</span> runs <em>your</em> code</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Spy:
+    def __eq__(self, other):
+        print(&quot;I was handed:&quot;, other)
+        return NotImplemented
+
+42 == Spy()
+# int.__eq__(42, spy) returns NotImplemented
+# Python tries Spy.__eq__(spy, 42)</code></pre></div>
+    </figure><div class="stdout"><span class="tag">stdout</span><span class="ok">I was handed: 42</span></div></div></section>
+
+    <!-- 9 · SECTION 1 -->
+    <section class="slide section">
+      <div class="kicker">Part 1</div>
+      <h2><span class="num">1 ·</span> The&nbsp;bug</h2>
+      <p>gh-152405</p>
+    </section>
+
+    <!-- 10 · the attack -->
+    <section class="slide "><h1 class="title">Eleven lines that rewrite <span class="k">list</span></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">class Evil:
+    def __eq__(self, other):
+        return other
+
+leaked = vars(list) == Evil()
+
+leaked[&quot;prepend&quot;] = lambda self, v: self.insert(0, v)
+
+x = [3, 5, 2]
+x.prepend(7)
+print(x)</code></pre></div>
+    </figure><div class="stdout"><span class="tag">stdout</span><span class="ok">[7, 3, 5, 2]</span></div></div></section>
+
+    <!-- 11 · what happened -->
+    <section class="slide "><h1 class="title">Wait — what just came back?</h1><div class="focus"><figure class="code" style="--code-size:30px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">&gt;&gt;&gt; type(vars(list))
+&lt;class &#x27;mappingproxy&#x27;&gt;
+
+&gt;&gt;&gt; type(vars(list) == Evil())
+&lt;class &#x27;dict&#x27;&gt;</code></pre></div>
+    </figure></div></section>
+
+    <!-- 12 · call sequence diagram -->
+    <section class="slide">
+      <h1 class="title">The call sequence of <span class="k">vars(list) == Evil()</span></h1>
+      <figure class="fig" style="flex:1; display:flex; flex-direction:column; justify-content:center">
+        <svg viewBox="40 0 640 462" style="width:auto; height:480px; max-width:100%" role="img" aria-label="Step by step, the comparison forwards the live dict to the wrapped dict, which returns NotImplemented, so Python calls Evil's reflected __eq__ with the real dict, which Evil returns to the caller.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+            </marker>
+            <marker id="ahd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#e8695f"/>
+            </marker>
+          </defs>
+          <g font-family="JetBrains Mono, monospace">
+            <!-- row 1 -->
+            <rect x="60" y="8" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
+            <text x="360" y="36" text-anchor="middle" font-size="20" fill="#eceef2">vars(list) == Evil()</text>
+            <line x1="360" y1="54" x2="360" y2="86" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
+            <!-- row 2 -->
+            <rect x="60" y="88" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
+            <text x="360" y="116" text-anchor="middle" font-size="20" fill="#eceef2">mappingproxy.__eq__(proxy, evil)</text>
+            <line x1="360" y1="134" x2="360" y2="166" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
+            <!-- row 3 DANGER -->
+            <rect x="60" y="168" width="600" height="46" rx="8" fill="#231a1b" stroke="#5a3330"/>
+            <text x="360" y="196" text-anchor="middle" font-size="20" fill="#f0d3d0">PyObject_RichCompare(real_dict, evil, ==)</text>
+            <line x1="360" y1="214" x2="360" y2="246" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
+            <!-- row 4 -->
+            <rect x="60" y="248" width="600" height="46" rx="8" fill="#1d1f25" stroke="#2b2e37"/>
+            <text x="360" y="276" text-anchor="middle" font-size="20" fill="#eceef2">dict.__eq__(real_dict, evil) → NotImplemented</text>
+            <line x1="360" y1="294" x2="360" y2="326" stroke="#5d616c" stroke-width="1.5" marker-end="url(#ah)" color="#5d616c"/>
+            <!-- row 5 DANGER -->
+            <rect x="60" y="328" width="600" height="46" rx="8" fill="#231a1b" stroke="#5a3330"/>
+            <text x="360" y="356" text-anchor="middle" font-size="20" fill="#f0d3d0">Evil.__eq__(evil, real_dict)</text>
+            <line x1="360" y1="374" x2="360" y2="406" stroke="#e8695f" stroke-width="1.6" marker-end="url(#ahd)" color="#e8695f"/>
+            <!-- row 6 RESULT -->
+            <rect x="60" y="408" width="600" height="48" rx="8" fill="#1a2420" stroke="#2f4a3c"/>
+            <text x="360" y="437" text-anchor="middle" font-size="20" fill="#c7ead7">return other  →  real_dict</text>
+          </g>
+        </svg>
+        
+      </figure>
+    </section>
+
+    <!-- 13 · the one line of C -->
+    <section class="slide "><h1 class="title">The one line of C that does it</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">Objects/descrobject.c · before the fix</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">static PyObject *
+mappingproxy_richcompare(PyObject *self, PyObject *w, int op)
+{
+    mappingproxyobject *v = (mappingproxyobject *)self;
+    if (op == Py_EQ || op == Py_NE)
+        return PyObject_RichCompare(v-&gt;mapping, w, op);
+    Py_RETURN_NOTIMPLEMENTED;
+}</code></pre></div>
+    </figure></div></section>
+
+    <!-- 14 · from mutation to crash -->
+    <section class="slide "><h1 class="title">But how to crash Python?</h1><div class="focus"><figure class="code" style="--code-size:24px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">leaked = vars(list) == Evil()
+
+leaked[&quot;probe&quot;] = lambda self: ...
+hasattr(list, &quot;probe&quot;)    # cached
+del leaked[&quot;probe&quot;]
+hasattr(list, &quot;probe&quot;)    # stale cache entry</code></pre></div>
+    </figure><div class="stdout"><span class="tag">shell</span><span class="crash">zsh: segmentation fault  python3
+SIGSEGV (-11)</span></div></div></section>
+
+    <!-- Sources: https://github.com/python/cpython/issues/88004
+         https://github.com/python/cpython/issues/152405 -->
+    <!-- 15 · five years old -->
+    <section class="slide "><h1 class="title">Plot twist: this is five years old</h1><div class="focus"><blockquote class="quote feature-quote">…the reason we proxy in the first place is not absolute safety but to make sure people don't accidentally update the dict…
+<span class="who">guido · gh-88004 · 2021</span></blockquote></div></section>
+
+    <!-- 16 · SECTION 2 -->
+    <section class="slide section">
+      <div class="kicker">Part 2</div>
+      <h2 style="max-width:none"><span class="num">2 ·</span> Mappingproxy fixes</h2>
+    </section>
+
+    <!-- 17 · tempting fix -->
+    <section class="slide "><h1 class="title">The tempting fix</h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">python</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-python">from collections.abc import Mapping
+
+def proxy_eq(proxy, other):
+    if not isinstance(other, Mapping):
+        return NotImplemented
+    return (
+        len(proxy) == len(other)
+        and all(k in other and proxy[k] == other[k]
+                for k in proxy)
+    )</code></pre></div>
+    </figure></div></section>
+
+    <!-- 18 · two meanings -->
+    <section class="slide "><h1 class="title">Two meanings of <span class="k">proxy == other</span></h1><div class="focus"><div class="cols comparison">
+<div><h2>Compare the pairs</h2><p>Same keys and values</p></div>
+<div><h2>Delegate</h2><p>The dicts's own&#x20;<span class="k">__eq__</span></p><p class="brief-note">CPython’s existing behaviour</p></div>
+</div></div></section>
+
+    <!-- 19 · the chosen fix -->
+    <section class="slide "><h1 class="title">The chosen fix: delegate to a <em>copy</em></h1><div class="focus"><figure class="code" style="--code-size:22px">
+      <div class="head"><span class="dot"></span><span class="lang">PR #152483 · simplified</span></div>
+      <div class="code-body"><pre class="ln" aria-hidden="true"></pre><pre class="src"><code class="language-c">if (op == Py_EQ || op == Py_NE) {
+    if (PyDict_CheckExact(v-&gt;mapping) &amp;&amp; !is_dict_like(w)) {
+        PyObject *copy = PyDict_Copy(v-&gt;mapping);
+        PyObject *res = PyObject_RichCompare(copy, w, op);
+        Py_DECREF(copy);
+        return res;
+    }
+    return PyObject_RichCompare(v-&gt;mapping, w, op);
+}</code></pre></div>
+    </figure></div></section>
+
+    <!-- 20 · trade-offs -->
+    <section class="slide "><h1 class="title">Nothing is free: the trade-offs</h1><div class="focus"><div class="cols c3 comparison tradeoffs">
+<div><h2>Performance</h2><p>Copy on the narrow path</p></div>
+<div><h2>Compatibility</h2><p class="mono">result is original</p><p class="brief-note">True → False</p></div>
+<div><h2>Coverage</h2><p><span class="k">==</span> / <span class="k">!=</span></p><p class="brief-note">3.15 only</p></div>
+</div></div></section>
+
+    <!-- 21 · the human part -->
+    <section class="slide "><h1 class="title">The part they don't teach you</h1><div class="focus"><div class="quotes debate">
+<blockquote class="quote">Being able to access the underlying dict is not a bug, nor is it a cause of crashes.<span class="who">methane</span></blockquote>
+<blockquote class="quote">A comparison operator is supposed to not modify its operands.<span class="who">serhiy-storchaka</span></blockquote>
+</div></div></section>
+
+    <!-- 22 · takeaways -->
+    <section class="slide "><h1 class="title">What to take home</h1><div class="focus"><ul class="takeaways">
+<li>Read-only ≠ isolated</li>
+<li><span class="k">==</span> can call arbitrary code</li>
+<li>Fixes have trade-offs</li>
+</ul></div></section>
+
+
+  </div><!-- /stage -->
+
+  <div class="progress" id="prog2" style="display:none"></div>
+  <div class="hint" id="hint">← / → to move · F for fullscreen</div>
+  <div class="hud">
+    <button id="prev" aria-label="Previous slide">‹</button>
+    <span class="count" id="count">1 / 1</span>
+    <button id="next" aria-label="Next slide">›</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---- syntax highlight + line numbers ----
+  function highlightAll(){
+    if (!window.hljs) return;
+    try { hljs.configure({ignoreUnescapedHTML:true}); } catch(e){}
+    document.querySelectorAll('pre.src code').forEach(function(code){
+      try { hljs.highlightElement(code); } catch(e){}
+    });
+    document.querySelectorAll('figure.code').forEach(function(fig){
+      var code = fig.querySelector('pre.src code');
+      var ln = fig.querySelector('pre.ln');
+      if (!code || !ln) return;
+      var text = code.textContent.replace(/\n$/,'');
+      var n = text.split('\n').length;
+      var out = [];
+      for (var i=1;i<=n;i++) out.push(i);
+      ln.textContent = out.join('\n');
+    });
+  }
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', highlightAll);
+  } else { highlightAll(); }
+  // hljs scripts may still be loading
+  window.addEventListener('load', highlightAll);
+
+  // ---- deck ----
+  var stage = document.getElementById('stage');
+  var slides = Array.prototype.slice.call(stage.querySelectorAll('.slide'));
+  var N = slides.length;
+  var i = 0;
+  var count = document.getElementById('count');
+  var prog = document.getElementById('prog');
+  var footL = "mappingproxy · CPython gh-152405";
+
+  // inject footer into every slide
+  slides.forEach(function(s, idx){
+    if (s.querySelector('.slide-foot')) return;
+    var f = document.createElement('div');
+    f.className = 'slide-foot';
+    f.innerHTML = '<span class="ctx">'+footL+'</span><span class="num">'+(idx+1)+' / '+N+'</span>';
+    s.appendChild(f);
+  });
+
+  function fit(){
+    var s = Math.min(window.innerWidth/1280, window.innerHeight/720);
+    stage.style.setProperty('--s', s);
+  }
+  function clamp(n){ return Math.max(0, Math.min(N-1, n)); }
+  function show(n){
+    i = clamp(n);
+    slides.forEach(function(s,k){ s.classList.toggle('active', k===i); });
+    count.textContent = (i+1)+' / '+N;
+    prog.style.width = ((i)/(N-1)*100)+'%';
+    try { history.replaceState(null,'', '#'+(i+1)); } catch(e){}
+  }
+  function next(){ show(i+1); }
+  function prev(){ show(i-1); }
+
+  window.addEventListener('resize', fit);
+  fit();
+
+  // initial slide from hash
+  var h = (location.hash||'').replace('#','');
+  var start = parseInt(h,10);
+  show(isFinite(start) && start>=1 ? start-1 : 0);
+
+  document.getElementById('next').addEventListener('click', next);
+  document.getElementById('prev').addEventListener('click', prev);
+
+  document.addEventListener('keydown', function(e){
+    if (e.metaKey||e.ctrlKey||e.altKey) return;
+    switch(e.key){
+      case 'ArrowRight': case ' ': case 'PageDown': case 'j': case 'l': next(); e.preventDefault(); break;
+      case 'ArrowLeft': case 'PageUp': case 'k': case 'h': prev(); e.preventDefault(); break;
+      case 'Home': show(0); e.preventDefault(); break;
+      case 'End': show(N-1); e.preventDefault(); break;
+      case 'f': case 'F':
+        if (!document.fullscreenElement){ (document.documentElement.requestFullscreen||function(){})(); }
+        else { (document.exitFullscreen||function(){})(); }
+        break;
+    }
+  });
+
+  // click zones (ignore clicks on links/buttons)
+  stage.addEventListener('click', function(e){
+    if (e.target.closest('a,button')) return;
+    var x = e.clientX / window.innerWidth;
+    if (x > 0.62) next(); else if (x < 0.38) prev();
+  });
+
+  // fade the hint
+  var hint = document.getElementById('hint');
+  setTimeout(function(){ hint.classList.add('gone'); }, 4200);
+})();
+</script>
